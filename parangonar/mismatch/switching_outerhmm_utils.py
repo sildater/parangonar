@@ -315,6 +315,7 @@ def look_for_equivalent_score_ids(sna, min_diagonal_length=20, num_diagonals_lim
         len(accepted_diagonals),
     )
 
+
 ######################################################################################
 # WARPING PATH EXCURSION CLEANUP (used by SwitchSnapOuterHMM.clean_excursions)
 #
@@ -328,24 +329,29 @@ def look_for_equivalent_score_ids(sna, min_diagonal_length=20, num_diagonals_lim
 # agreement); 'leading'/'trailing' -> extrapolate from the one available side.
 ######################################################################################
 
+
 @dataclass
 class CleanupParams:
     # --- detection ---
-    window: int = 17                 # stage 1: removes excursions up to ~(window-1)//2 notes
-    long_window: int = 81            # stage 2: candidates up to ~(long_window-1)//2 notes (0 = off)
-    far_beats: float = 8.0           # deviation from the local reference that counts as "away"
-    cluster_tol_beats: float = 4.0   # width of the "densest cluster" used as reference
-    detect_iters: int = 4            # re-estimation passes ignoring flagged notes
-    merge_gap: int = 1               # flagged runs separated by <= this many notes are merged
-    pitch_margin: float = 0.1        # stage 2: remove if home pitch-match >= here - margin
+    window: int = 17  # stage 1: removes excursions up to ~(window-1)//2 notes
+    long_window: int = (
+        81  # stage 2: candidates up to ~(long_window-1)//2 notes (0 = off)
+    )
+    far_beats: float = 8.0  # deviation from the local reference that counts as "away"
+    cluster_tol_beats: float = 4.0  # width of the "densest cluster" used as reference
+    detect_iters: int = 4  # re-estimation passes ignoring flagged notes
+    merge_gap: int = 1  # flagged runs separated by <= this many notes are merged
+    pitch_margin: float = 0.1  # stage 2: remove if home pitch-match >= here - margin
     # --- repair ---
     chord_tol_sec: float = 0.05
     tempo_ratio_max: float = 3.0
-    return_tol_beats: float = 4.0    # slack when deciding whether the path came back
+    return_tol_beats: float = 4.0  # slack when deciding whether the path came back
     tempo_window_sec: float = 10.0
     default_tempo_bps: float = 2.0
-    return_mode: str = "interpolate"   # "interpolate" or "snap"
-    transition_default: str = "next"   # without pitch info: give the run to "next" or "prev"
+    return_mode: str = "interpolate"  # "interpolate" or "snap"
+    transition_default: str = (
+        "next"  # without pitch info: give the run to "next" or "prev"
+    )
     pitch_match_tol_beats: float = 1.0
     snap_to_score_onsets: bool = True
 
@@ -394,12 +400,16 @@ class ScoreIndex:
         out = []
         for p, b in zip(pitches, beats):
             entry = self.by_pitch.get(int(p))
-            out.append(None if entry is None or not entry[0].size
-                       else entry[1][self._nearest(entry[0], b)])
+            out.append(
+                None
+                if entry is None or not entry[0].size
+                else entry[1][self._nearest(entry[0], b)]
+            )
         return out
 
 
-# -------------------------------detection---------------------------------------------- 
+# -------------------------------detection----------------------------------------------
+
 
 def running_consensus(beats, mask, window, tol):
     """
@@ -416,12 +426,12 @@ def running_consensus(beats, mask, window, tol):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
         for a in range(0, n, chunk):
-            Wc = W[a:a + chunk]
+            Wc = W[a : a + chunk]
             counts = (np.abs(Wc[:, :, None] - Wc[:, None, :]) <= tol).sum(axis=2)
             counts[np.isnan(Wc)] = -1
             centre = Wc[np.arange(len(Wc)), counts.argmax(axis=1)]
             near = np.abs(Wc - centre[:, None]) <= tol
-            ref[a:a + chunk] = np.nanmedian(np.where(near, Wc, np.nan), axis=1)
+            ref[a : a + chunk] = np.nanmedian(np.where(near, Wc, np.nan), axis=1)
     bad = np.isnan(ref)
     if bad.all():
         return np.asarray(beats, float).copy()
@@ -460,6 +470,7 @@ def _runs(mask):
 
 # ----------------------------------repair-------------------------------------------
 
+
 def _local_tempo(beats, onsets, good, p):
     """Beats/sec at every note, estimated from un-flagged notes only."""
     b, t = beats[good], onsets[good]
@@ -471,7 +482,9 @@ def _local_tempo(beats, onsets, good, p):
     glob = float(np.median(rates))
     lo = np.searchsorted(rt, onsets - p.tempo_window_sec / 2)
     hi = np.searchsorted(rt, onsets + p.tempo_window_sec / 2)
-    return np.array([np.median(rates[a:z]) if z - a >= 3 else glob for a, z in zip(lo, hi)])
+    return np.array(
+        [np.median(rates[a:z]) if z - a >= 3 else glob for a, z in zip(lo, hi)]
+    )
 
 
 def _choose_split(t, pitch_g, pred_a, pred_c, score, p):
@@ -485,7 +498,7 @@ def _choose_split(t, pitch_g, pred_a, pred_c, score, p):
     cum_a, cum_c = np.r_[0, np.cumsum(ma)], np.r_[0, np.cumsum(mc)]
     total = (cum_a + (cum_c[-1] - cum_c)).astype(float)
     valid = np.ones(n + 1, bool)
-    valid[1:n] = np.diff(t) > p.chord_tol_sec      # never split inside a chord
+    valid[1:n] = np.diff(t) > p.chord_tol_sec  # never split inside a chord
     total[~valid] = -np.inf
     return int(np.argmax(total)) if prefer_next else int(n - np.argmax(total[::-1]))
 
@@ -527,10 +540,18 @@ def _repair(beats, onsets, pitches, tempo, s, e, score, p):
     return kind, np.asarray(new, float)
 
 
-# -----------------------------------main entry------------------------------------------ 
+# -----------------------------------main entry------------------------------------------
 
-def clean_warping_path(warping_path, onsets, pitches=None, score_beats=None,
-                       score_pitches=None, score_ids=None, params=None):
+
+def clean_warping_path(
+    warping_path,
+    onsets,
+    pitches=None,
+    score_beats=None,
+    score_pitches=None,
+    score_ids=None,
+    params=None,
+):
     """
     warping_path : score beats, one per performance note (HMM output)
     onsets       : performance onset times (s), same length, non-decreasing
@@ -547,8 +568,11 @@ def clean_warping_path(warping_path, onsets, pitches=None, score_beats=None,
         raise ValueError("warping_path and onsets must have the same length")
     if np.any(np.diff(onsets) < 0):
         raise ValueError("onsets must be sorted (sort pna by onset before aligning)")
-    score = (ScoreIndex(score_beats, score_pitches, score_ids)
-             if score_beats is not None and score_pitches is not None else None)
+    score = (
+        ScoreIndex(score_beats, score_pitches, score_ids)
+        if score_beats is not None and score_pitches is not None
+        else None
+    )
 
     original = beats.copy()
     report = []
@@ -559,14 +583,23 @@ def clean_warping_path(warping_path, onsets, pitches=None, score_beats=None,
             kind, new = _repair(beats, onsets, pitches, tempo, s, e, score, p)
             if kind is None:
                 continue
-            entry = dict(stage=stage, kind=kind, start=int(s), end=int(e),
-                         t_start=float(onsets[s]), t_end=float(onsets[e - 1]),
-                         old_beats=beats[s:e].copy(), new_beats=new)
+            entry = dict(
+                stage=stage,
+                kind=kind,
+                start=int(s),
+                end=int(e),
+                t_start=float(onsets[s]),
+                t_end=float(onsets[e - 1]),
+                old_beats=beats[s:e].copy(),
+                new_beats=new,
+            )
             if pitch_gate:
                 tol = p.pitch_match_tol_beats
                 here = score.matches(pitches[s:e], beats[s:e], tol).mean()
                 home = score.matches(pitches[s:e], new, tol).mean()
-                entry.update(pitch_match_excursion=float(here), pitch_match_home=float(home))
+                entry.update(
+                    pitch_match_excursion=float(here), pitch_match_home=float(home)
+                )
                 if home < here - p.pitch_margin:
                     entry["kind"] = "kept (pitches support excursion)"
                     report.append(entry)
@@ -591,5 +624,6 @@ def clean_warping_path(warping_path, onsets, pitches=None, score_beats=None,
         for i, sid in zip(idx, score.nearest_ids(beats[idx], pitches[idx])):
             new_ids[i] = sid
     return beats, changed, report, new_ids
+
 
 ######################################################################################
